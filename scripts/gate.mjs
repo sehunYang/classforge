@@ -413,6 +413,13 @@ await gate('S1', '레슨 구조', (err, warn) => {
     if (it.type === 'short' && !it.answer) err('S1-WS-ANS', `서술형 문항(${plain(it.q).slice(0, 20)}…)에 answer(모범 답안) 없음`);
     if (it.type === 'draw' && !it.model) err('S1-WS-ANS', `그리기 문항(${plain(it.q).slice(0, 20)}…)에 model(채점 기준) 없음`);
     if (it.type === 'draw' && /좌표평면|그래프를 그|그래프로 나타|지도에|지도 위|백지도/.test(plain(it.q)) && !it.base) err('S1-WS-BASE', `그리기 문항 "${plain(it.q).slice(0, 24)}…"에 바탕 그림(base: 좌표평면 plot 또는 백지도 SVG)이 없음`, '학생이 그 위에 그릴 수 있게 base를 넣고, 정답지용 answer도 넣으세요');
+    // base/answer 바로 아래에 둔 plot 설정(step·x 등)은 렌더러가 읽지 않고 조용히 버린다 — 눈금이 빠진 채
+    // 인쇄된 사고(schottky-diode-iv)를 막는다. plot 설정은 반드시 base.plot/answer.plot 안에 둔다.
+    for (const key of ['base', 'answer']) {
+      const o = it.type === 'draw' ? it[key] : null;
+      const stray = o && typeof o === 'object' && o.plot ? Object.keys(o).filter(k => k !== 'plot') : [];
+      if (stray.length) err('S1-WS-BASE', `그리기 문항 "${plain(it.q).slice(0, 24)}…"의 ${key}에 plot 밖 설정(${stray.join(', ')})이 있어 무시됨`, `${stray.join(', ')}를 ${key}.plot 안으로 옮기세요`);
+    }
     if (it.type === 'draw' && it.base?.plot && !it.answer) err('S1-WS-BASE', `좌표평면 그리기 문항 "${plain(it.q).slice(0, 24)}…"에 정답 그래프(answer)가 없음`, '정답지에 그려질 answer: {plot: …}를 넣으세요');
     if (it.type === 'match' && (!it.answer || it.answer.length !== it.left?.length)) err('S1-WS-ANS', '선 잇기 answer 쌍 수가 왼쪽 항목 수와 다름');
     if (it.type === 'match' && it.answer?.length > 1 && it.answer.every(([a, b]) => a === b)) warn('S1-MATCH-ID', `선 잇기 answer가 항등 대응(1-1, 2-2, …)임 — 왼쪽·오른쪽 순서를 섞어 실제로 짝을 찾게 하세요`);
