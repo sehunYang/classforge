@@ -92,7 +92,7 @@
 2. `{ "plot": {…} }` 또는 `{ "bars": {…} }` — 좌표평면·함수·막대그래프는 반드시 이 선언형으로(`design.md` "그래프는 선언형으로")
 3. `{ "tikz": {…} }` / `{ "refraction": {…} }` / `{ "circuit": {…} }` / `{ "particles": {…} }` / `{ "geometry": {…} }` / `{ "vectors": {…} }` — 정확한 값·라벨·위치 관계(광선 경로, 회로, 입자 개수·크기, 작도)가 채점·이해에 들어가는 정밀 도형은 이 도해 엔진으로 그린다(생성 이미지는 개수·각도를 보장 못한다). 각 형태의 필드는 그 스크립트의 문서를 따른다.
 4. lesson.json 기준 상대 경로의 이미지 파일(`"img/photo.jpg"`) — 빌드 때 파일 안에 들어간다. 저작권이 확인된 이미지만.
-5. `{ "image": { "id", "brief", "role", "ratio"?, "style", "continuity"?, "prompt"?, "purpose"?, "hint"? } }` — Codex·OpenAI Images API로 생성하는 이미지. **정확한 값·라벨이 필요 없는 모든 삽화**(훅·표지·개념·실험 단계·정리 장면 등)에 이 형태를 쓴다 — 개수 제한 없음. `role`은 `hook`\|`concept`\|`cover`\|`background`\|`step`\|`scene` 중 하나(`ratio`를 안 쓰면 role별 기본값이 채워진다). `role`이 `cover`면 칸을 풀블리드로, 그 외는 둥근 모서리 채움(`object-fit:cover`)으로 넣는다. **단, evidence 프로파일의 rival `compare` 좌우에는 쓰지 않는다**(게이트 V1-COMPAREIMG — 개수·크기를 보장 못해 판정 전에 답을 암시할 수 있다. `kind:"contrast"` 대비는 가능). `purpose`(선택, `exit`·`summary`에서만 의미가 있다)는 `"evidence"`(판정 근거를 다시 보여줌) 또는 `"application"`(실생활 적용 사례) — **`exit`·`summary`는 이미지 없음이 기본값**이고, 넣는다면 `purpose`를 지정하고 `caption`·`hint`(이 필드, 이미지 전용 설명)·`notes` 중 하나에 이 이미지가 무엇을 보여주고 수업과 어떻게 연결되는지 적어야 한다(게이트 **V1-CONCEPTMOOD**, `references/pedagogy.md` §10). 절차·프롬프트 작성법은 `references/images.md`, 검사는 게이트 I1(프롬프트·해상도)·V1(어디에 있어야 하는지, 손그림 금지).
+5. `{ "image": { "id", "brief", "role", "ratio"?, "style", "continuity"?, "prompt"?, "purpose"?, "hint"?, "refs"? } }` — Codex·OpenAI Images API로 생성하는 이미지. **정확한 값·라벨이 필요 없는 모든 삽화**(훅·표지·개념·실험 단계·정리 장면 등)에 이 형태를 쓴다 — 개수 제한 없음. `role`은 `hook`\|`concept`\|`cover`\|`background`\|`step`\|`scene` 중 하나(`ratio`를 안 쓰면 role별 기본값이 채워진다). `role`이 `cover`면 칸을 풀블리드로, 그 외는 둥근 모서리 채움(`object-fit:cover`)으로 넣는다. **단, evidence 프로파일의 rival `compare` 좌우에는 쓰지 않는다**(게이트 V1-COMPAREIMG — 개수·크기를 보장 못해 판정 전에 답을 암시할 수 있다. `kind:"contrast"` 대비는 가능). `purpose`(선택, `exit`·`summary`에서만 의미가 있다)는 `"evidence"`(판정 근거를 다시 보여줌) 또는 `"application"`(실생활 적용 사례) — **`exit`·`summary`는 이미지 없음이 기본값**이고, 넣는다면 `purpose`를 지정하고 `caption`·`hint`(이 필드, 이미지 전용 설명)·`notes` 중 하나에 이 이미지가 무엇을 보여주고 수업과 어떻게 연결되는지 적어야 한다(게이트 **V1-CONCEPTMOOD**, `references/pedagogy.md` §10). `refs`(선택)는 실물 참고 사진의 상대 경로 배열이다 — 교실의 실제 장비를 그 모습대로 그리게 한다(`references/images.md` "실물 참고 사진"). 절차·프롬프트 작성법은 `references/images.md`, 검사는 게이트 I1(프롬프트·해상도)·V1(어디에 있어야 하는지, 손그림 금지).
 
 ### 글자 수 한도 (게이트 S2, 공백 제외)
 | | 초 elem | 중 middle | 고 high |
@@ -129,7 +129,7 @@
 
 모든 문항에 `obj`(학습 목표 번호, 1부터)를 단다. `points`(배점)는 선택.
 
-`draw`의 `base`/`answer`: 학생이 그 위에 그리는 바탕과, 정답지에만 나오는 정답 그림. 좌표평면이면 `{ "plot": { "x": [-5,5], "y": [-5,5] } }`(직선 없이), `answer`는 같은 범위에 정답 직선·점을 넣은 plot. 지도·도형이면 `<svg>` 문자열 대신 `{geometry}`/`{tikz}` 같은 도해 엔진 형태로 그린다(손그림 `<svg>`는 게이트 **V1-RAWSVG**로 실패). 문항에 "좌표평면·그래프를 그리·지도에·백지도"가 들어가면 `base`가 없을 때 S1-WS-BASE로 실패한다.
+`draw`의 `base`/`answer`: 학생이 그 위에 그리는 바탕과, 정답지에만 나오는 정답 그림. 좌표평면이면 `{ "plot": { "x": [-5,5], "y": [-5,5] } }`(직선 없이), `answer`는 같은 범위에 정답 직선·점을 넣은 plot. **`step`·`x`·`y` 같은 plot 설정은 반드시 `base.plot`/`answer.plot` 안에 둔다** — `base` 바로 아래에 두면 렌더러가 조용히 무시해 눈금 없는 칸이 인쇄된다(게이트 S1-WS-BASE가 FAIL). 지도·도형이면 `<svg>` 문자열 대신 `{geometry}`/`{tikz}` 같은 도해 엔진 형태로 그린다(손그림 `<svg>`는 게이트 **V1-RAWSVG**로 실패). 문항에 "좌표평면·그래프를 그리·지도에·백지도"가 들어가면 `base`가 없을 때 S1-WS-BASE로 실패한다.
 
 성취기준 `text`에는 성취기준 문장만 쓴다. "확인 필요, 추정, 아직 받지 못함" 같은 메모를 쓰면 인쇄물에 그대로 나가므로 S6-NOTE로 실패한다(원문이 없으면 `verified:false`만).
 

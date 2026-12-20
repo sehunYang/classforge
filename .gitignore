@@ -5,3 +5,5 @@ node_modules/
 Thumbs.db
 .omc/
 **/_unused/
+# 교사별 수업 작업 폴더(제3자 사진·앱 캡처 포함) — 공개 저장소에 올리지 않는다
+lessons/

@@ -198,6 +198,10 @@ function normalizePromptText(s) {
 function classroomClause(req) {
   const pal = IMAGE_PALETTE.join(' ');
   const noun = req.style === 'photo' ? '사진' : req.style === 'diagram-ish' ? '도해' : '삽화';
+  // refs(실물 참고 사진)가 있으면 그 장비의 인쇄 표기·로고는 참고 사진 그대로 두고(교사가 실제 교실 장비를
+  // 알아볼 수 있게 하려는 요청), 그 밖의 표면만 문자 없이 둔다.
+  if (Array.isArray(req.refs) && req.refs.length)
+    return `Classroom constraints (${CLASSROOM_MARK}): 첨부한 참고 사진 속 실제 장비는 인쇄 표기·로고·기호까지 참고 사진과 같은 모습으로 두고, 그 밖의 표면·간판·사물은 문자·숫자·기호 없이 매끈하게 둔 ${noun} 장면, clean copy-free background; 등장인물은 실재 인물의 초상이 아닌 완전히 가상의 인물, 전 연령 교실 환경에 적합한 건전하고 단정한 표현. 보조 팔레트 힌트: ${pal}.`;
   return `Classroom constraints (${CLASSROOM_MARK}): 장면 안 모든 표면·간판·사물은 문자·숫자·기호 없이 매끈하게 두어 문자 없는 순수 ${noun} 장면이 되게 한다, clean brand-free copy-free finish; 등장인물은 실재 인물의 초상이 아닌 완전히 가상의 인물이며 저작권이 있는 캐릭터·브랜드와 무관한 독자적 디자인, 전 연령 교실 환경에 적합한 건전하고 단정한 표현. 보조 팔레트 힌트: ${pal}.`;
 }
 // 수업(lesson.json) 전체 일관성 — images.style(팔레트·조명·매체)과 요청별/레슨 공통 continuity(같은 인물·소재)를
@@ -229,6 +233,11 @@ function stateContinuityClause(req, prevState) {
   if (req.state) parts.push(`Must depict this exact state: ${req.state}`);
   if (Array.isArray(req.mustShow) && req.mustShow.length) parts.push(`Must show: ${req.mustShow.join(', ')}`);
   if (Array.isArray(req.mustNotShow) && req.mustNotShow.length) parts.push(`Must not show: ${req.mustNotShow.join(', ')}`);
+  // refs(실물 참고 사진, lesson.json 기준 상대 경로): codex exec -i로 첨부한다. 경로가 프롬프트에 들어가므로
+  // 참고 사진을 바꾸거나 더하면 promptHash가 달라져 다시 만들어진다(같은 경로의 파일 내용만 바꾼 경우는
+  // --only id로 직접 다시 만든다). gate.mjs도 이 함수를 그대로 써서 같은 프롬프트를 계산한다.
+  if (Array.isArray(req.refs) && req.refs.length)
+    parts.push(`Reference photos attached, reproduce the real equipment exactly as it looks in them, same shape, color, markings and terminals: ${req.refs.join(', ')}`);
   if (!parts.length) return '';
   return `Physical state continuity (${STATE_MARK}): ${parts.join(' | ')}.`;
 }
@@ -362,6 +371,12 @@ async function main() {
         throw new Error(`이미지 ${req.id}: ${key}는 문자열 배열이어야 합니다.`);
     if (req.purpose !== undefined && !PURPOSES.includes(req.purpose))
       throw new Error(`이미지 ${req.id}: purpose는 ${PURPOSES.join('|')} 중 하나여야 합니다.`);
+    if (req.refs !== undefined) {
+      if (!Array.isArray(req.refs) || req.refs.some(v => typeof v !== 'string'))
+        throw new Error(`이미지 ${req.id}: refs는 lesson.json 기준 상대 경로의 문자열 배열이어야 합니다(실물 참고 사진).`);
+      for (const r of req.refs)
+        if (!fs.existsSync(path.resolve(dir, r))) throw new Error(`이미지 ${req.id}: 참고 사진 ${r}이(가) 없습니다.`);
+    }
   }
   // steps 슬라이드의 단계별 이미지가 이어받을 "바로 앞 단계"의 state — id → 텍스트 맵(images.md "단계
   // 상태 이어가기"). lesson.json에는 저장하지 않는다(순수 계산, gate.mjs의 I1도 같은 함수로 재현).
@@ -461,8 +476,9 @@ async function main() {
 
   // 프롬프트는 커맨드라인 인자가 아니라 stdin으로 넘긴다("codex exec ... -" → PROMPT를 stdin에서 읽음).
   // 이렇게 하면 프롬프트 안의 특수문자(줄바꿈·괄호·& 등)가 쉘 파싱에 걸릴 위험이 없다.
-  function runCodex(prompt, size, ratio, id) {
+  function runCodex(prompt, size, ratio, id, refs = []) {
     const instruction = [
+      ...(refs.length ? ['The attached image(s) are reference photos of the real classroom equipment. Pass them to your image generation tool as reference images and reproduce that equipment faithfully (shape, color, printed markings, terminals, leads).'] : []),
       'Use your built-in image generation tool (not the API/CLI fallback) to generate ONE image.',
       `Save the result into the current directory as exactly "${id}.png", then print its absolute path on the last line.`,
       `Target size ${size} (aspect ratio ${ratio}).`,
@@ -478,7 +494,9 @@ async function main() {
       // 이어 붙는다"는 DEP0190 경고를 낸다 — 여기 인자는 전부 고정 문자열이고(프롬프트는 인자가 아니라
       // stdin으로 넘긴다) 사용자 입력이 섞일 일이 없어 안전하므로, 배열 대신 우리가 직접 이어 붙인 완성된
       // 명령줄 문자열 하나를 넘겨 그 경고를 피한다(동작은 이전과 동일).
-      const child = spawn('codex exec --skip-git-repo-check -s workspace-write -', {
+      // 참고 사진 경로는 lesson.json 작성자가 정한 로컬 파일이라 JSON.stringify로 따옴표만 씌운다.
+      const refArgs = refs.map(r => ` -i ${JSON.stringify(r.abs)}`).join('');
+      const child = spawn(`codex exec --skip-git-repo-check -s workspace-write${refArgs} -`, {
         cwd: imagesDir, shell: true, windowsHide: true,
       });
       let stdout = '', stderr = '', settled = false;
@@ -591,7 +609,7 @@ async function main() {
       try {
         const { stdout, stderr, error } = ROUTE === 'api'
           ? await runApiImageGen(text, size, quality, forcedModel, tempId)
-          : await runCodex(text, size, req.ratio, tempId);
+          : await runCodex(text, size, req.ratio, tempId, (req.refs || []).map(r => ({ abs: path.resolve(dir, r) })));
         if (stdout) log(`stdout:\n${stdout}`);
         if (stderr) log(`stderr:\n${stderr}`);
         if (error) log(`error: ${error.message || error}`);

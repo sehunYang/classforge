@@ -54,6 +54,7 @@ Chrome(또는 Edge)이 필요하다. 다른 경로면 `CLASSFORGE_CHROME` 환경
 - 학교급(`elem`/`middle`/`high`)·학년, 교과, 단원, 차시(예: 4/9차시), 수업 시간(초 40분, 중 45분, 고 50분)
 - 성취기준: 교사가 준 원문을 그대로 쓴다. 받지 못했으면 코드는 비우고 `"verified": false`로 둔다. **성취기준 코드도 문장도 지어내지 않는다** — 원문이 없으면 text에 정확히 `"(교사 입력 필요)"`만 쓴다. 지도안에 그대로 표시된다.
 - 수업 형태(모둠/짝/개인), 준비물 제약, 참고 자료(교과서 쪽, 기존 PPT·학습지 사진)
+- **특정 상용 장비(센서·전원 장치·측정 앱)를 쓰는 수업이면** 설계 질문에서 그 장비의 실물 사진(교사 촬영 권장)과 앱 화면 캡처를 함께 요청한다. 받은 사진은 `<폴더>/refs/`에 두고, 장비 설명 슬라이드에 그대로 싣거나(`visual: "refs/…png"`, 캡션에 출처) 생성 이미지의 `image.refs`로 붙인다(`references/images.md` "실물 참고 사진"). 나중에 받으면 그 장비가 나온 이미지를 모두 다시 만들어야 한다.
 
 작업 폴더 밖의 다른 수업 폴더(이전에 만든 lesson.json·산출물)를 열어 베끼지 않는다 — 교사가 참고 자료로 직접 준 것만 2단계대로 쓴다. 이 스킬의 `examples/`는 스키마 형식 참고용이며 내용·그림을 옮기지 않는다.
 
@@ -82,7 +83,7 @@ Chrome(또는 Edge)이 필요하다. 다른 경로면 `CLASSFORGE_CHROME` 환경
 node "$SKILL_DIR/scripts/images.mjs" <폴더>/lesson.json --compile-only   # 브리프 → 프롬프트 컴파일·검증(공냥 prompt-kit)
 node "$SKILL_DIR/scripts/images.mjs" <폴더>/lesson.json                  # 실제 생성(--concurrency N으로 동시성 조절, 기본 2)
 ```
-기본은 subscription 경로(Codex CLI, 사용자 ChatGPT 구독 쿼터, 모델 자동 선택). 특정 모델을 강제하려면 lesson.json에 `"images": {"model": "gpt-image-2.5-sunburst"}`처럼 쓰고 `OPENAI_API_KEY`를 설정하면 그 모델의 API 경로(별도 과금)로 바뀐다. 한 수업의 이미지들이 한 세트처럼 보이게 하려면 `images.style`(팔레트·조명·매체)과, 실험 절차처럼 같은 소재가 이어지면 `images.subject`나 각 이미지의 `continuity`를 쓴다(`references/images.md`). `continuity`나 `images.subject`를 나중에 고치면, 플래그 없이 실행할 때 그 값을 공유하는 **그룹 전체**(같은 steps 슬라이드 또는 같은 continuity)가 함께 다시 만들어진다 — 한 장만 바뀌고 나머지가 옛 설정으로 남는 사고를 막는다(한 장만 콕 집어 다시 만들려면 `--only id`, 그룹의 다른 멤버가 빠지면 경고가 뜬다).
+기본은 subscription 경로(Codex CLI, 사용자 ChatGPT 구독 쿼터, 모델 자동 선택). 특정 모델을 강제하려면 lesson.json에 `"images": {"model": "gpt-image-2.5-sunburst"}`처럼 쓰고 `OPENAI_API_KEY`를 설정하면 그 모델의 API 경로(별도 과금)로 바뀐다. 한 수업의 이미지들이 한 세트처럼 보이게 하려면 `images.style`(팔레트·조명·매체)과, 실험 절차처럼 같은 소재가 이어지면 `images.subject`나 각 이미지의 `continuity`를 쓴다(`references/images.md`). `continuity`나 `images.subject`를 나중에 고치면, 플래그 없이 실행할 때 그 값을 공유하는 **그룹 전체**(같은 steps 슬라이드 또는 같은 continuity)가 함께 다시 만들어진다 — 한 장만 바뀌고 나머지가 옛 설정으로 남는 사고를 막는다(한 장만 콕 집어 다시 만들려면 `--only id`, 그룹의 다른 멤버가 빠지면 경고가 뜬다). 교실의 실제 장비가 나오는 장면은 `image.refs`로 실물 사진을 붙이고, 브레드보드 배선처럼 생성 모델이 정확히 못 그리는 부분은 프레임 밖에 둔다(`references/images.md`).
 
 ### 6. 빌드 → 게이트 → 수정 반복
 ```bash
