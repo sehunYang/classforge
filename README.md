@@ -229,7 +229,7 @@ node scripts/gate.mjs  examples/season/lesson.json   # 20개 게이트
 SKILL.md                 에이전트 작업 지침 (설계서 → lesson.json → 빌드 → 게이트 → 검토)
 references/              설계 규칙 · lesson.json 형식 · 게이트 · 이미지 · 검토 기록 문서
 templates/               슬라이드·인쇄 스타일, 수업 설계서 양식(.txt · .html)
-scripts/                 intake · build · gate · images · diagrams · fonts
+scripts/                 intake · build · gate · images · fetch-ref · diagrams · fonts
 assets/fonts/            Pretendard (파일에 넣어 인터넷 없이 같은 모양)
 vendor/prompt-kit/       이미지 프롬프트 형식 (MIT)
 examples/                예시 수업 6개와 설계서 예시

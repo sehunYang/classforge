@@ -43,7 +43,13 @@ const PURPOSES = ['scene', 'evidence', 'application', 'apparatus', 'concept'];
 const RATIO_SIZE_SUBSCRIPTION = { '1:1': '1024x1024', '16:9': '1792x1024', '4:3': '1536x1024', '3:4': '1024x1536' };
 const RATIO_SIZE_API = { '1:1': '1024x1024', '16:9': '1536x1024', '4:3': '1536x1024', '3:4': '1024x1536' };
 const CHECK_PROMPT = path.join(SKILL, 'vendor', 'prompt-kit', 'skills', 'image-prompt', 'scripts', 'check_prompt.mjs');
-const OPENAI_IMAGES_URL = 'https://api.openai.com/v1/images/generations';
+// OPENAI_BASE_URL(OpenAI SDK와 같은 이름)로 호환 서버·로컬 모의 서버를 가리킬 수 있다.
+const OPENAI_BASE = (process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
+const OPENAI_IMAGES_URL = `${OPENAI_BASE}/images/generations`;
+// refs(실물 참고 사진)가 있으면 api 경로는 edits 엔드포인트에 사진을 multipart로 함께 보낸다 —
+// gpt-image 계열은 image[]로 여러 장을 받아 그 모습을 참고해 새 장면을 만든다.
+const OPENAI_IMAGES_EDIT_URL = `${OPENAI_BASE}/images/edits`;
+const REF_MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 const CLASSROOM_MARK = 'CLASSROOM-SAFE-V1';
 const TIMEOUT_MS = 8 * 60 * 1000;
 
@@ -374,8 +380,10 @@ async function main() {
     if (req.refs !== undefined) {
       if (!Array.isArray(req.refs) || req.refs.some(v => typeof v !== 'string'))
         throw new Error(`이미지 ${req.id}: refs는 lesson.json 기준 상대 경로의 문자열 배열이어야 합니다(실물 참고 사진).`);
-      for (const r of req.refs)
+      for (const r of req.refs) {
         if (!fs.existsSync(path.resolve(dir, r))) throw new Error(`이미지 ${req.id}: 참고 사진 ${r}이(가) 없습니다.`);
+        if (!REF_MIME[path.extname(r).toLowerCase()]) throw new Error(`이미지 ${req.id}: 참고 사진 ${r}은 png·jpg·webp만 쓸 수 있습니다.`);
+      }
     }
   }
   // steps 슬라이드의 단계별 이미지가 이어받을 "바로 앞 단계"의 state — id → 텍스트 맵(images.md "단계
@@ -476,6 +484,9 @@ async function main() {
 
   // 프롬프트는 커맨드라인 인자가 아니라 stdin으로 넘긴다("codex exec ... -" → PROMPT를 stdin에서 읽음).
   // 이렇게 하면 프롬프트 안의 특수문자(줄바꿈·괄호·& 등)가 쉘 파싱에 걸릴 위험이 없다.
+  // 참고 사진의 절대 경로 — 두 생성 경로(subscription·api)가 같은 목록을 쓴다.
+  const refFiles = req => (req.refs || []).map(r => ({ abs: path.resolve(dir, r) }));
+
   function runCodex(prompt, size, ratio, id, refs = []) {
     const instruction = [
       ...(refs.length ? ['The attached image(s) are reference photos of the real classroom equipment. Pass them to your image generation tool as reference images and reproduce that equipment faithfully (shape, color, printed markings, terminals, leads).'] : []),
@@ -516,19 +527,32 @@ async function main() {
   // 그 응답 본문의 에러 메시지를 그대로 stderr에 담아 반환한다(대체 모델로 넘어가지 않고 그대로 실패).
   // 반환 형태는 runCodex와 맞춰(stdout/stderr/error) generateOne의 공통 처리 로직을 그대로 쓸 수 있게 한다.
   // 키 값은 Authorization 헤더에만 쓰고 어디에도 기록하지 않는다.
-  async function runApiImageGen(prompt, size, quality, model, id) {
+  async function runApiImageGen(prompt, size, quality, model, id, refs = []) {
     const pngPath = path.join(imagesDir, `${id}.png`);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       let res;
       try {
-        res = await fetch(OPENAI_IMAGES_URL, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model, prompt, size, quality, n: 1 }),
-          signal: controller.signal,
-        });
+        if (refs.length) {
+          const form = new FormData();
+          for (const [k, v] of Object.entries({ model, prompt, size, quality, n: '1' })) form.append(k, String(v));
+          for (const r of refs)
+            form.append('image[]', new Blob([fs.readFileSync(r.abs)], { type: REF_MIME[path.extname(r.abs).toLowerCase()] || 'image/png' }), path.basename(r.abs));
+          res = await fetch(OPENAI_IMAGES_EDIT_URL, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+            body: form,
+            signal: controller.signal,
+          });
+        } else {
+          res = await fetch(OPENAI_IMAGES_URL, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model, prompt, size, quality, n: 1 }),
+            signal: controller.signal,
+          });
+        }
       } catch (e) {
         return { stdout: '', stderr: `OpenAI Images API 요청 실패: ${e.name === 'AbortError' ? 'timeout' : e.message}`, error: e };
       }
@@ -608,8 +632,8 @@ async function main() {
       let tempWebPath = null;
       try {
         const { stdout, stderr, error } = ROUTE === 'api'
-          ? await runApiImageGen(text, size, quality, forcedModel, tempId)
-          : await runCodex(text, size, req.ratio, tempId, (req.refs || []).map(r => ({ abs: path.resolve(dir, r) })));
+          ? await runApiImageGen(text, size, quality, forcedModel, tempId, refFiles(req))
+          : await runCodex(text, size, req.ratio, tempId, refFiles(req));
         if (stdout) log(`stdout:\n${stdout}`);
         if (stderr) log(`stderr:\n${stderr}`);
         if (error) log(`error: ${error.message || error}`);
